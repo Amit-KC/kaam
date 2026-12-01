@@ -1,8 +1,10 @@
 from functools import lru_cache
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import Field, computed_field
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEFAULT_JWT_SECRET = "change-me-in-production"
 
 
 class Settings(BaseSettings):
@@ -17,10 +19,10 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://kaam:kaam@localhost:5433/kaam"
     redis_url: str | None = "redis://localhost:6379/0"
 
-    jwt_secret_key: str = Field(default="change-me-in-production", min_length=16)
+    jwt_secret_key: str = Field(default=DEFAULT_JWT_SECRET, min_length=16)
     jwt_algorithm: str = "HS256"
-    access_token_expire_minutes: int = 15
-    refresh_token_expire_days: int = 7
+    access_token_expire_minutes: int = Field(default=15, ge=1)
+    refresh_token_expire_days: int = Field(default=7, ge=1)
 
     cookie_secure: bool = False
     cookie_samesite: Literal["lax", "strict", "none"] = "lax"
@@ -37,7 +39,19 @@ class Settings(BaseSettings):
 
     seed_demo_data: bool = False
 
-    @computed_field  # type: ignore[prop-decorator]
+    @field_validator("cookie_domain", "redis_url", mode="before")
+    @classmethod
+    def _empty_to_none(cls, value: str | None) -> str | None:
+        return value or None
+
+    @model_validator(mode="after")
+    def _check_production(self) -> Self:
+        if self.environment == "production" and self.jwt_secret_key == DEFAULT_JWT_SECRET:
+            raise ValueError("JWT_SECRET_KEY must be set in production")
+        if self.cookie_samesite == "none" and not self.cookie_secure:
+            raise ValueError("COOKIE_SAMESITE=none requires COOKIE_SECURE=true")
+        return self
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

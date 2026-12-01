@@ -7,7 +7,9 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import api_router
 from app.core.config import settings
+from app.core.error_handlers import register_exception_handlers
 from app.core.logging import configure_logging
+from app.core.middleware import RequestLoggingMiddleware
 from app.db.session import engine
 
 configure_logging()
@@ -25,7 +27,12 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title=settings.app_name,
         version="0.1.0",
-        description="Service booking and order management API.",
+        description=(
+            "Service booking and order management API for Kaam.\n\n"
+            "Use **Authorize** with an account email and password to call protected endpoints. "
+            "Demo admin: `admin@kaam.np` / `Admin@1234`. "
+            "Demo customer: `aarati@example.com` / `Customer@1234`."
+        ),
         lifespan=lifespan,
         docs_url="/docs",
         redoc_url="/redoc",
@@ -37,7 +44,10 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["X-Request-ID"],
     )
+    app.add_middleware(RequestLoggingMiddleware)
+    register_exception_handlers(app)
     app.include_router(api_router, prefix=settings.api_v1_prefix)
     return app
 

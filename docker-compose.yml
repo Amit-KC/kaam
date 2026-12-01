@@ -28,7 +28,9 @@ services:
       retries: 10
 
   api:
-    build: ./backend
+    build:
+      context: ./backend
+      secrets: [extra_ca]
     env_file:
       - path: ./backend/.env
         required: false
@@ -39,6 +41,12 @@ services:
       SEED_DEMO_DATA: "true"
     ports:
       - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
     depends_on:
       db:
         condition: service_healthy
@@ -50,10 +58,19 @@ services:
       context: ./frontend
       args:
         API_URL: http://api:8000
+      secrets: [extra_ca]
     ports:
       - "3000:3000"
     depends_on:
-      - api
+      api:
+        condition: service_healthy
 
 volumes:
   pgdata:
+
+# Optional extra root CA trusted while images download packages, for networks that re-sign HTTPS
+# (corporate proxies, antivirus "HTTPS scanning"). Point EXTRA_CA_CERT at a PEM file to use it.
+# It is mounted as a build secret, so it never ends up in an image layer.
+secrets:
+  extra_ca:
+    file: ${EXTRA_CA_CERT:-./docker/no-extra-ca.pem}

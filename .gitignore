@@ -3,6 +3,10 @@
 .env.*
 !.env.example
 
+# Certificates (e.g. an EXTRA_CA_CERT export); only the empty build placeholder is tracked
+*.pem
+!docker/no-extra-ca.pem
+
 # Python
 __pycache__/
 *.py[cod]

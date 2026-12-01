@@ -1,26 +1,259 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --radius: 10px;
+
+  --background: #e9eef2;
+  --foreground: #14233a;
+  --card: #ffffff;
+  --card-foreground: #14233a;
+  --popover: #ffffff;
+  --popover-foreground: #14233a;
+  --primary: #14233a;
+  --primary-foreground: #ffffff;
+  --secondary: #f4f7f9;
+  --secondary-foreground: #14233a;
+  --muted: #f4f7f9;
+  --muted-foreground: #55657a;
+  --accent: #e2eaf8;
+  --accent-foreground: #14233a;
+  --destructive: #a03a2e;
+  --border: #c9d3dd;
+  --input: #7f8fa2;
+  --ring: #1f4fa3;
+
+  --surface-sunken: #f4f7f9;
+  --signal: #f2c230;
+  --signal-foreground: #14233a;
+  --stamp: #1f4fa3;
+
+  --status-pending-fg: #4f5b6e;
+  --status-pending-bg: #e8ecf1;
+  --status-confirmed-fg: #1f4fa3;
+  --status-confirmed-bg: #e2eaf8;
+  --status-progress-fg: #7a5200;
+  --status-progress-bg: #fcf0d2;
+  --status-completed-fg: #22653f;
+  --status-completed-bg: #e0f0e6;
+  --status-cancelled-fg: #a03a2e;
+  --status-cancelled-bg: #f8e3e0;
+}
+
+.dark {
+  --background: #0e1828;
+  --foreground: #e6ecf1;
+  --card: #16233a;
+  --card-foreground: #e6ecf1;
+  --popover: #16233a;
+  --popover-foreground: #e6ecf1;
+  --primary: #e6ecf1;
+  --primary-foreground: #14233a;
+  --secondary: #122036;
+  --secondary-foreground: #e6ecf1;
+  --muted: #122036;
+  --muted-foreground: #94a3b7;
+  --accent: #1a2a4a;
+  --accent-foreground: #e6ecf1;
+  --destructive: #ee9a8e;
+  --border: #2a3b52;
+  --input: #5a6e8a;
+  --ring: #93b2f0;
+
+  --surface-sunken: #122036;
+  --signal: #f2c230;
+  --signal-foreground: #14233a;
+  --stamp: #93b2f0;
+
+  --status-pending-fg: #aab4c3;
+  --status-pending-bg: #1e2a3d;
+  --status-confirmed-fg: #93b2f0;
+  --status-confirmed-bg: #1a2a4a;
+  --status-progress-fg: #f2c230;
+  --status-progress-bg: #2e2714;
+  --status-completed-fg: #7ccb9e;
+  --status-completed-bg: #15302a;
+  --status-cancelled-fg: #ee9a8e;
+  --status-cancelled-bg: #3a1f22;
 }
 
 @theme inline {
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sunken: var(--surface-sunken);
+  --color-signal: var(--signal);
+  --color-signal-foreground: var(--signal-foreground);
+  --color-stamp: var(--stamp);
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  --color-status-pending: var(--status-pending-fg);
+  --color-status-pending-bg: var(--status-pending-bg);
+  --color-status-confirmed: var(--status-confirmed-fg);
+  --color-status-confirmed-bg: var(--status-confirmed-bg);
+  --color-status-progress: var(--status-progress-fg);
+  --color-status-progress-bg: var(--status-progress-bg);
+  --color-status-completed: var(--status-completed-fg);
+  --color-status-completed-bg: var(--status-completed-bg);
+  --color-status-cancelled: var(--status-cancelled-fg);
+  --color-status-cancelled-bg: var(--status-cancelled-bg);
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-xl: 10px;
+
+  --animate-stamp-land: stamp-land 220ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  --animate-ticket-highlight: ticket-highlight 2s ease-out both;
+
+  @keyframes stamp-land {
+    from {
+      opacity: 0;
+      transform: scale(1.35) rotate(-14deg);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1) rotate(var(--stamp-rotate, -6deg));
+    }
+  }
+
+  @keyframes ticket-highlight {
+    0%,
+    70% {
+      outline-color: var(--signal);
+    }
+    100% {
+      outline-color: transparent;
+    }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    @apply bg-background;
+  }
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  .text-display {
+    font-size: 2.4375rem;
+    line-height: 2.75rem;
+    font-weight: 600;
+    font-stretch: 125%;
+    letter-spacing: -0.015em;
+  }
+  .text-h1 {
+    font-size: 1.9375rem;
+    line-height: 2.25rem;
+    font-weight: 600;
+    font-stretch: 118%;
+    letter-spacing: -0.01em;
+  }
+  .text-h2 {
+    font-size: 1.5625rem;
+    line-height: 1.875rem;
+    font-weight: 600;
+    font-stretch: 112%;
+    letter-spacing: -0.005em;
+  }
+  .text-h3 {
+    font-size: 1.25rem;
+    line-height: 1.625rem;
+    font-weight: 600;
+    font-stretch: 112%;
+  }
+  .text-caption {
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+  }
+  .font-wide {
+    font-stretch: 125%;
+  }
+  @media (max-width: 640px) {
+    .text-display {
+      font-size: 1.9375rem;
+      line-height: 2.25rem;
+    }
+    .text-h1 {
+      font-size: 1.5625rem;
+      line-height: 1.875rem;
+    }
+  }
+
+  /* Semicircle notches where the ticket's tear line meets its edges. They take the colour of
+     whatever the ticket sits on (--notch-bg), so they read as cut-outs. */
+  .ticket-notch::before,
+  .ticket-notch::after {
+    content: "";
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    border-radius: 9999px;
+    background: var(--notch-bg, var(--background));
+    border: 1px solid var(--border);
+    z-index: 1;
+  }
+  .ticket-notch::before {
+    top: -7px;
+    left: -7px;
+    clip-path: inset(50% 0 0 0);
+  }
+  .ticket-notch::after {
+    bottom: -7px;
+    left: -7px;
+    clip-path: inset(0 0 50% 0);
+  }
+  /* Mobile: the stub sits on top and the tear line runs along its bottom edge. */
+  @media (max-width: 639px) {
+    .ticket-notch::before {
+      top: auto;
+      bottom: -7px;
+      left: -7px;
+      clip-path: inset(0 0 0 50%);
+    }
+    .ticket-notch::after {
+      bottom: -7px;
+      left: auto;
+      right: -7px;
+      clip-path: inset(0 50% 0 0);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-stamp-land {
+    animation: none;
+  }
 }

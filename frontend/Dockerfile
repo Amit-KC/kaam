@@ -1,7 +1,10 @@
 FROM node:24-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci
+# EXTRA_CA_CERT support (see docker-compose.yml); an empty secret means no extra CA.
+RUN --mount=type=secret,id=extra_ca,required=false \
+    if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
+    npm ci
 
 FROM node:24-alpine AS builder
 WORKDIR /app

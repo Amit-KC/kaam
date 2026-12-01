@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -6,7 +7,13 @@ from fastapi import APIRouter, Query, Response
 from app.api.deps import PaginationDep, SessionDep
 from app.core.exceptions import InvalidInputError
 from app.repositories.service_repository import ServiceFilters
-from app.schemas.catalog import AreaRead, CategoryRead, ServiceDetail, ServiceListItem
+from app.schemas.booking import DaySlots
+from app.schemas.catalog import (
+    AreaRead,
+    CategoryRead,
+    ServiceListItem,
+    ServicePublicDetail,
+)
 from app.schemas.common import Page, error_responses
 from app.services.catalog_service import CatalogService
 
@@ -69,11 +76,18 @@ async def list_services(
     category: Annotated[list[str], Query(description="Category slug; repeat for several")] = [],  # noqa: B006
     min_price: Annotated[Decimal | None, Query(ge=0)] = None,
     max_price: Annotated[Decimal | None, Query(ge=0)] = None,
+    available_today: Annotated[
+        bool, Query(description="Only services with a free technician slot left today")
+    ] = False,
     sort: PublicServiceSort = "recommended",
 ):
     filters = build_filters(q, category, min_price, max_price)
     data, hit = await CatalogService(session).list_public(
-        filters, sort=sort, page=pagination.page, page_size=pagination.page_size
+        filters,
+        sort=sort,
+        page=pagination.page,
+        page_size=pagination.page_size,
+        available_today=available_today,
     )
     _cache_header(response, hit)
     return data
@@ -81,11 +95,31 @@ async def list_services(
 
 @router.get(
     "/services/{service_ref}",
-    response_model=ServiceDetail,
+    response_model=ServicePublicDetail,
     summary="Get an active service by id or slug",
+    description="Includes `next_available_at`, the earliest slot with a free technician.",
     responses=error_responses(404),
 )
 async def get_service(service_ref: str, session: SessionDep, response: Response):
     data, hit = await CatalogService(session).get_public(service_ref.lower())
     _cache_header(response, hit)
     return data
+
+
+@router.get(
+    "/services/{service_ref}/slots",
+    response_model=DaySlots,
+    summary="Time slots for a service on a given day",
+    description=(
+        "Each slot is `available` when at least one active technician skilled in the service's "
+        "category is free for the whole duration. Unavailable slots carry a `reason`: `past` "
+        "(too soon to book) or `full` (every technician is booked)."
+    ),
+    responses=error_responses(404, 422),
+)
+async def service_slots(
+    service_ref: str,
+    session: SessionDep,
+    day: Annotated[date, Query(alias="date", description="Local date, YYYY-MM-DD")],
+):
+    return await CatalogService(session).day_slots(service_ref.lower(), day)

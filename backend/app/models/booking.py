@@ -37,6 +37,14 @@ class Booking(TimestampMixin, Base):
             using="gist",
             where=text(f"status IN ({_ACTIVE_STATUS_SQL})"),
         ),
+        # A customer can't hold two overlapping active bookings (also stops double submits).
+        ExcludeConstraint(
+            ("customer_id", "="),
+            (text("tstzrange(scheduled_start, scheduled_end, '[)')"), "&&"),
+            name="ex_bookings_customer_no_overlap",
+            using="gist",
+            where=text(f"status IN ({_ACTIVE_STATUS_SQL})"),
+        ),
         Index("ix_bookings_customer_id_scheduled_start", "customer_id", "scheduled_start"),
         Index("ix_bookings_status_scheduled_start", "status", "scheduled_start"),
     )
@@ -57,6 +65,9 @@ class Booking(TimestampMixin, Base):
         booking_status_enum,
         default=BookingStatus.PENDING,
         server_default=BookingStatus.PENDING.value,
+    )
+    status_changed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
     )
     # Price snapshot at booking time, so later catalogue price changes don't rewrite history.
     price: Mapped[Decimal] = mapped_column(Numeric(10, 2))

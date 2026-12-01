@@ -17,6 +17,7 @@ class ServiceFilters:
     min_price: Decimal | None = None
     max_price: Decimal | None = None
     is_active: bool | None = None
+    ids: set[int] | None = None
 
 
 class ServiceRepository:
@@ -100,6 +101,8 @@ class ServiceRepository:
     def _apply_filters(stmt: Select[Any], f: ServiceFilters) -> Select[Any]:
         if f.is_active is not None:
             stmt = stmt.where(Service.is_active.is_(f.is_active))
+        if f.ids is not None:
+            stmt = stmt.where(Service.id.in_(f.ids))
         if f.category_slugs:
             stmt = stmt.where(Category.slug.in_(f.category_slugs))
         if f.min_price is not None:
@@ -116,6 +119,13 @@ class ServiceRepository:
                 )
             )
         return stmt
+
+    async def active_specs(self) -> list[tuple[int, int, int]]:
+        """(id, category_id, duration_minutes) for every active service."""
+        stmt = select(Service.id, Service.category_id, Service.duration_minutes).where(
+            Service.is_active.is_(True)
+        )
+        return [(r[0], r[1], r[2]) for r in (await self.session.execute(stmt)).all()]
 
     # ---- reference data ----------------------------------------------------
 

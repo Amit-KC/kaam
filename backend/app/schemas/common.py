@@ -1,9 +1,22 @@
 import math
-from typing import Any, Generic, TypeVar
+from datetime import datetime
+from typing import Annotated, Any, Generic, TypeVar
+from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, PlainSerializer
+
+from app.core.config import settings
 
 T = TypeVar("T")
+
+_TZ = ZoneInfo(settings.timezone)
+
+# Datetimes are stored in UTC; API responses use the business timezone offset (+05:45) so
+# clients read "10:00" bookings as 10:00 without guessing.
+LocalDatetime = Annotated[
+    datetime,
+    PlainSerializer(lambda v: v.astimezone(_TZ).isoformat(), return_type=str, when_used="json"),
+]
 
 
 class ORMModel(BaseModel):

@@ -1,11 +1,10 @@
 import re
-from datetime import datetime
 from typing import Annotated
 
 from pydantic import AfterValidator, EmailStr, Field, StringConstraints, field_validator
 
 from app.models.enums import UserRole
-from app.schemas.common import ORMModel
+from app.schemas.common import LocalDatetime, ORMModel
 
 FullName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=120)]
 
@@ -35,7 +34,7 @@ class UserRead(ORMModel):
     phone: str | None
     role: UserRole
     is_active: bool
-    created_at: datetime
+    created_at: LocalDatetime
 
 
 class UserAdminRead(UserRead):

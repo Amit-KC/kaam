@@ -1,7 +1,9 @@
 import logging
 import re
+from datetime import date
 from typing import Any
 
+from fastapi.encoders import jsonable_encoder
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,6 +11,7 @@ from app.core.cache import CATALOG_NAMESPACE, cache
 from app.core.exceptions import ConflictError, InvalidInputError, NotFoundError
 from app.models import Service, User
 from app.repositories.service_repository import ServiceFilters, ServiceRepository
+from app.schemas.booking import DaySlots, SlotRead
 from app.schemas.catalog import (
     AreaRead,
     CategoryBrief,
@@ -20,6 +23,7 @@ from app.schemas.catalog import (
     ServiceUpdate,
 )
 from app.schemas.common import Page
+from app.services.availability_service import TZ, AvailabilityService, ServiceSpec
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +40,13 @@ class CatalogService:
     # ---- public, cached ------------------------------------------------------
 
     async def list_public(
-        self, filters: ServiceFilters, *, sort: str, page: int, page_size: int
+        self,
+        filters: ServiceFilters,
+        *,
+        sort: str,
+        page: int,
+        page_size: int,
+        available_today: bool = False,
     ) -> tuple[dict[str, Any], bool]:
         filters.is_active = True  # customers never see inactive services
 
@@ -47,10 +57,45 @@ class CatalogService:
             items = [ServiceListItem.model_validate(s) for s, _ in rows]
             return Page.build(items, total, page, page_size)
 
+        if available_today:
+            # Availability changes with every booking, so this variant is computed live.
+            specs = [ServiceSpec(*row) for row in await self.services.active_specs()]
+            filters.ids = await AvailabilityService(self.session).services_available_today(specs)
+            return jsonable_encoder(await load()), False
+
         params = {"f": filters.__dict__, "sort": sort, "page": page, "size": page_size}
         return await cache.get_or_set(CATALOG_NAMESPACE, "services", params, load)
 
     async def get_public(self, ref: str) -> tuple[dict[str, Any], bool]:
+        """Cached service detail plus a live `next_available_at`."""
+        data, hit = await self._cached_detail(ref)
+        next_at = await AvailabilityService(self.session).next_available(self._spec(data))
+        return {**data, "next_available_at": jsonable_encoder(next_at)}, hit
+
+    async def day_slots(self, ref: str, day: date) -> DaySlots:
+        data, _ = await self._cached_detail(ref)
+        availability = AvailabilityService(self.session)
+        availability.validate_day(day)
+        spec = self._spec(data)
+        slots = await availability.day_slots(spec, day)
+        return DaySlots(
+            date=day,
+            service_id=spec.id,
+            duration_minutes=spec.duration_minutes,
+            timezone=str(TZ),
+            slots=[
+                SlotRead(
+                    start=s.start,
+                    end=s.end,
+                    label=s.start.astimezone(TZ).strftime("%H:%M"),
+                    available=s.available,
+                    reason=s.reason,  # type: ignore[arg-type]
+                )
+                for s in slots
+            ],
+        )
+
+    async def _cached_detail(self, ref: str) -> tuple[dict[str, Any], bool]:
         async def load() -> ServiceDetail:
             service = await self._get_by_ref(ref)
             if service is None or not service.is_active:
@@ -58,6 +103,10 @@ class CatalogService:
             return ServiceDetail.model_validate(service)
 
         return await cache.get_or_set(CATALOG_NAMESPACE, "service", {"ref": ref}, load)
+
+    @staticmethod
+    def _spec(data: dict[str, Any]) -> ServiceSpec:
+        return ServiceSpec(data["id"], data["category"]["id"], data["duration_minutes"])
 
     async def list_categories(self) -> tuple[list[dict[str, Any]], bool]:
         async def load() -> list[CategoryRead]:

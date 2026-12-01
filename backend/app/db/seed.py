@@ -314,6 +314,7 @@ def _attach_history(
 
     booking.created_at = created
     booking.updated_at = steps[-1][2]
+    booking.status_changed_at = steps[-1][2]
     booking.status_history = [
         BookingStatusHistory(from_status=frm, to_status=to, changed_by_id=who.id, created_at=moment)
         for frm, to, moment, who in steps

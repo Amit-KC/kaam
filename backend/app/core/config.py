@@ -36,6 +36,8 @@ class Settings(BaseSettings):
     work_day_end_hour: int = 18
     slot_interval_minutes: int = 60
     booking_horizon_days: int = 30
+    # Earliest a slot can start, measured from now.
+    booking_min_notice_minutes: int = 60
 
     seed_demo_data: bool = False
 

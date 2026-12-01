@@ -1,4 +1,3 @@
-from datetime import datetime
 from decimal import Decimal
 from typing import Annotated
 
@@ -11,7 +10,7 @@ from pydantic import (
 )
 
 from app.core.config import settings
-from app.schemas.common import ORMModel
+from app.schemas.common import LocalDatetime, ORMModel
 
 Money = Annotated[
     Decimal,
@@ -56,10 +55,16 @@ class ServiceDetail(ServiceListItem):
     included: list[str]
 
 
+class ServicePublicDetail(ServiceDetail):
+    next_available_at: LocalDatetime | None = Field(
+        default=None, description="Earliest bookable slot start, computed live"
+    )
+
+
 class ServiceAdminRead(ServiceDetail):
     booking_count: int = 0
-    created_at: datetime
-    updated_at: datetime
+    created_at: LocalDatetime
+    updated_at: LocalDatetime
 
 
 def _clean_included(items: list[str] | None) -> list[str] | None:

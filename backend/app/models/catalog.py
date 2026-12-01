@@ -5,6 +5,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     SmallInteger,
@@ -53,6 +54,13 @@ class Service(TimestampMixin, Base):
         UniqueConstraint("category_id", "name", name="uq_services_category_id_name"),
         CheckConstraint("price >= 0", name="price_non_negative"),
         CheckConstraint("duration_minutes BETWEEN 15 AND 720", name="duration_range"),
+        # Trigram index: ILIKE '%term%' search stays index-backed as the catalogue grows.
+        Index(
+            "ix_services_name_trgm",
+            "name",
+            postgresql_using="gin",
+            postgresql_ops={"name": "gin_trgm_ops"},
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

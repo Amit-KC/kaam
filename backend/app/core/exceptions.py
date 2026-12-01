@@ -35,6 +35,14 @@ class ConflictError(AppError):
     message = "The request conflicts with the current state of the resource."
 
 
+class InvalidInputError(AppError):
+    """Input that passes per-field validation but is inconsistent as a whole."""
+
+    status_code = 422
+    code = "validation_error"
+    message = "Some fields are invalid."
+
+
 class BusinessRuleError(AppError):
     """A well-formed request that breaks a domain rule (e.g. an invalid status transition)."""
 

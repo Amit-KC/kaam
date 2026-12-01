@@ -83,11 +83,18 @@ async def seed(session: AsyncSession) -> bool:
 
     rng = random.Random(RNG_SEED)
 
+    # Reference data is flushed before anything links to it, so ids follow the listed order.
     categories = {
         slug: Category(name=name, slug=slug, icon=icon, sort_order=i)
         for i, (name, slug, icon) in enumerate(data.CATEGORIES)
     }
+    for category in categories.values():
+        session.add(category)
+        await session.flush()
     areas = [Area(name=name, slug=slugify(name), sort_order=i) for i, name in enumerate(data.AREAS)]
+    session.add_all(areas)
+    await session.flush()
+
     services = [
         Service(
             category=categories[s["category"]],
@@ -116,7 +123,7 @@ async def seed(session: AsyncSession) -> bool:
         User(**c, password_hash=customer_hash, role=UserRole.CUSTOMER) for c in data.CUSTOMERS
     ]
 
-    session.add_all([*categories.values(), *areas, *services, *technicians, admin, *customers])
+    session.add_all([*services, *technicians, admin, *customers])
     await session.flush()
 
     bookings = _generate_bookings(rng, services, technicians, areas, customers, admin)

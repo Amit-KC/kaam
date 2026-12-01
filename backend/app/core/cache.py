@@ -2,12 +2,14 @@
 
 Keys are namespaced by a version counter (e.g. ``kaam:catalog:v12:...``). Bumping the counter
 invalidates every key in the namespace in O(1); stale keys simply expire via their TTL.
-If Redis is unavailable the cache is bypassed and the app keeps working.
+If Redis is unavailable the cache is bypassed and the app keeps working; after a failure Redis
+is skipped for a short cool-down so requests don't each pay for a connection timeout.
 """
 
 import hashlib
 import json
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -22,6 +24,7 @@ logger = logging.getLogger(__name__)
 KEY_PREFIX = "kaam"
 CATALOG_NAMESPACE = "catalog"
 DEFAULT_TTL_SECONDS = 300
+FAILURE_COOLDOWN_SECONDS = 30
 
 
 class Cache:
@@ -37,10 +40,20 @@ class Cache:
             if url
             else None
         )
+        self._skip_until = 0.0
 
     @property
     def enabled(self) -> bool:
         return self._redis is not None
+
+    def _available(self) -> bool:
+        return self._redis is not None and time.monotonic() >= self._skip_until
+
+    def _failed(self, action: str, exc: RedisError) -> None:
+        self._skip_until = time.monotonic() + FAILURE_COOLDOWN_SECONDS
+        logger.warning(
+            "Cache %s failed, bypassing Redis for %ss: %s", action, FAILURE_COOLDOWN_SECONDS, exc
+        )
 
     async def close(self) -> None:
         if self._redis is not None:
@@ -53,10 +66,11 @@ class Cache:
     async def invalidate(self, namespace: str) -> None:
         if self._redis is None:
             return
+        # Always attempted, even during a cool-down: a missed bump would serve stale data later.
         try:
             await self._redis.incr(f"{KEY_PREFIX}:{namespace}:version")
         except RedisError as exc:
-            logger.warning("Cache invalidation failed for %s: %s", namespace, exc)
+            self._failed(f"invalidation of {namespace}", exc)
 
     async def get_or_set(
         self,
@@ -67,8 +81,9 @@ class Cache:
         ttl: int = DEFAULT_TTL_SECONDS,
     ) -> tuple[Any, bool]:
         """Return (value, hit). `value` is JSON-compatible."""
-        if self._redis is None:
+        if not self._available():
             return jsonable_encoder(await loader()), False
+        assert self._redis is not None
 
         digest = hashlib.sha1(
             json.dumps(jsonable_encoder(params), sort_keys=True).encode(), usedforsecurity=False
@@ -78,7 +93,7 @@ class Cache:
             key = f"{KEY_PREFIX}:{namespace}:v{version}:{name}:{digest}"
             cached = await self._redis.get(key)
         except RedisError as exc:
-            logger.warning("Cache read failed, bypassing: %s", exc)
+            self._failed("read", exc)
             return jsonable_encoder(await loader()), False
 
         if cached is not None:
@@ -88,7 +103,7 @@ class Cache:
         try:
             await self._redis.set(key, json.dumps(value), ex=ttl)
         except RedisError as exc:
-            logger.warning("Cache write failed: %s", exc)
+            self._failed("write", exc)
         return value, False
 
 

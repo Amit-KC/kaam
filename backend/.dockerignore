@@ -6,4 +6,6 @@ __pycache__
 .env
 .env.*
 !.env.example
-tests/__pycache__
+tests
+.coverage
+htmlcov

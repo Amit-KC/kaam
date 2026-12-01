@@ -19,6 +19,9 @@ from app.models import (
 from app.repositories.base import count_rows, page_bounds, sort_clause
 from app.services.availability_service import day_bounds
 
+# Advisory lock namespace for booking inserts (two-key form: namespace, day ordinal).
+BOOKING_DAY_LOCK = 0x4B41414D  # "KAAM"
+
 _REF_RE = re.compile(r"^(?:bk-?)?0*(\d{1,9})$", re.IGNORECASE)
 
 SCOPE_STATUSES: dict[str, tuple[BookingStatus, ...]] = {
@@ -111,6 +114,12 @@ class BookingRepository:
 
     async def area_exists(self, area_id: int) -> bool:
         return await self.session.get(Area, area_id) is not None
+
+    async def lock_day(self, day: date) -> None:
+        """Transaction-scoped advisory lock serialising booking inserts for one local day."""
+        await self.session.execute(
+            select(func.pg_advisory_xact_lock(BOOKING_DAY_LOCK, day.toordinal()))
+        )
 
     @staticmethod
     def _apply_filters(

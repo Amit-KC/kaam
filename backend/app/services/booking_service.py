@@ -98,40 +98,33 @@ class BookingService:
             f"Someone just booked {slot_label}. Pick another time.", code="slot_unavailable"
         )
 
+        # Serialise bookings for the same local day. Without this, two transactions inserting
+        # conflicting rows at once can each wait on the other inside the exclusion constraint
+        # check (it has no speculative insertion) and one fails with a deadlock. With it, the
+        # availability read below sees every committed booking for the day, and a single lock per
+        # transaction can't deadlock. Booking transactions are a few milliseconds long.
+        await self.bookings.lock_day(start.date())
         candidates = await self.availability.free_technicians(spec, start)
         booking: Booking | None = None
-        # Try free technicians in order. If a concurrent request grabs one first, the exclusion
-        # constraint rejects our insert inside a savepoint and we move on to the next.
+        # Try free technicians in order. If a booking written outside this path took one, the
+        # exclusion constraint rejects our insert inside a savepoint and we move on to the next.
         for technician_id in candidates:
-            attempt = Booking(
-                customer_id=customer.id,
-                service_id=service.id,
-                technician_id=technician_id,
-                area_id=data.area_id,
-                address_line=data.address_line,
-                notes=data.notes or None,
-                scheduled_start=start,
-                scheduled_end=end,
-                status=BookingStatus.PENDING,
-                price=service.price,
+            booking = await self._insert_for_technician(
+                Booking(
+                    customer_id=customer.id,
+                    service_id=service.id,
+                    technician_id=technician_id,
+                    area_id=data.area_id,
+                    address_line=data.address_line,
+                    notes=data.notes or None,
+                    scheduled_start=start,
+                    scheduled_end=end,
+                    status=BookingStatus.PENDING,
+                    price=service.price,
+                )
             )
-            try:
-                async with self.session.begin_nested():
-                    self.bookings.add(attempt)
-                    await self.session.flush()
-            except IntegrityError as exc:
-                constraint = _constraint_name(exc)
-                if constraint == CUSTOMER_OVERLAP:
-                    raise ConflictError(
-                        "You already have a booking that overlaps this time.",
-                        code="customer_overlap",
-                    ) from exc
-                if constraint == TECHNICIAN_OVERLAP:
-                    logger.info("Technician %s taken concurrently, trying next", technician_id)
-                    continue
-                raise
-            booking = attempt
-            break
+            if booking is not None:
+                break
 
         if booking is None:
             raise slot_taken
@@ -232,6 +225,25 @@ class BookingService:
         return detail, self._event(detail.reference, booking.customer.email, booking, data.status)
 
     # ---- helpers -------------------------------------------------------------
+
+    async def _insert_for_technician(self, booking: Booking) -> Booking | None:
+        """Insert inside a savepoint. Returns None if the technician was taken concurrently."""
+        try:
+            async with self.session.begin_nested():
+                self.bookings.add(booking)
+                await self.session.flush()
+        except IntegrityError as exc:
+            constraint = _constraint_name(exc)
+            if constraint == CUSTOMER_OVERLAP:
+                raise ConflictError(
+                    "You already have a booking that overlaps this time.",
+                    code="customer_overlap",
+                ) from exc
+            if constraint == TECHNICIAN_OVERLAP:
+                logger.info("Technician %s taken concurrently, trying next", booking.technician_id)
+                return None
+            raise
+        return booking
 
     async def _apply_transition(
         self, booking: Booking, target: BookingStatus, actor: User, note: str | None

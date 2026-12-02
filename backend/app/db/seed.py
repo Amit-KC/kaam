@@ -1,8 +1,13 @@
 """Seed demo data.
 
 Usage:
-    python -m app.db.seed           # seeds only if the database has no users
-    python -m app.db.seed --reset   # wipes all data, then seeds
+    python -m app.db.seed                      # seeds only if the database has no users
+    python -m app.db.seed --reset              # wipes all data, then seeds
+    python -m app.db.seed --refresh-if-stale   # reseeds once no booking is scheduled past tomorrow
+
+Bookings are generated relative to the day of seeding, so a long-running demo deployment slowly
+turns into all-past data. `--refresh-if-stale` (SEED_DEMO_DATA=refresh) wipes and reseeds in that
+case only. It's meant for demo deployments: it would also wipe real data with no future bookings.
 """
 
 import argparse
@@ -325,9 +330,18 @@ def _maybe(rng: random.Random, options: list[str], probability: float) -> str | 
     return rng.choice(options) if rng.random() < probability else None
 
 
-async def main(reset: bool) -> None:
+async def demo_is_stale(session: AsyncSession, now: datetime | None = None) -> bool:
+    """True when nothing is booked after tomorrow, i.e. the demo data has aged into the past."""
+    latest = await session.scalar(select(func.max(Booking.scheduled_start)))
+    return latest is None or latest < (now or datetime.now(TZ)) + timedelta(days=1)
+
+
+async def main(reset: bool, refresh_if_stale: bool = False) -> None:
     configure_logging()
     async with SessionLocal() as session:
+        if refresh_if_stale and not reset and await demo_is_stale(session):
+            logger.info("Demo bookings have aged out, reseeding")
+            reset = True
         if reset:
             await reset_database(session)
         await seed(session)
@@ -337,5 +351,10 @@ async def main(reset: bool) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Seed demo data")
     parser.add_argument("--reset", action="store_true", help="wipe all data before seeding")
+    parser.add_argument(
+        "--refresh-if-stale",
+        action="store_true",
+        help="wipe and reseed only when no booking is scheduled after tomorrow",
+    )
     args = parser.parse_args()
-    asyncio.run(main(args.reset))
+    asyncio.run(main(args.reset, args.refresh_if_stale))

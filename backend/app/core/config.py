@@ -1,10 +1,30 @@
 from functools import lru_cache
 from typing import Literal, Self
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_JWT_SECRET = "change-me-in-production"
+
+
+def normalize_database_url(url: str) -> str:
+    """Accept the plain Postgres URLs hosting providers hand out.
+
+    Neon, Render, and others give `postgres://` or `postgresql://` URLs with libpq options such as
+    `?sslmode=require&channel_binding=require`. SQLAlchemy's async driver needs the
+    `postgresql+asyncpg` scheme and asyncpg's own `ssl` option, and rejects `channel_binding`.
+    """
+    parts = urlsplit(url)
+    if parts.scheme not in {"postgres", "postgresql", "postgresql+asyncpg"}:
+        return url
+    query = []
+    for key, value in parse_qsl(parts.query, keep_blank_values=True):
+        if key == "sslmode":
+            query.append(("ssl", value))
+        elif key != "channel_binding":
+            query.append((key, value))
+    return urlunsplit(parts._replace(scheme="postgresql+asyncpg", query=urlencode(query)))
 
 
 class Settings(BaseSettings):
@@ -45,10 +65,22 @@ class Settings(BaseSettings):
     login_max_failures_per_ip: int = Field(default=30, ge=1)
     login_failure_window_seconds: int = Field(default=900, ge=1)
 
-    # Single-use-style ticket that authorises opening the live-updates WebSocket.
+    # Lifetime of the short-lived ticket that authorises opening the live-updates WebSocket.
     ws_ticket_expire_seconds: int = Field(default=60, ge=5)
 
-    seed_demo_data: bool = False
+    # Read by scripts/start.sh at container start: "true" seeds an empty database, "refresh" also
+    # reseeds once the demo bookings have all gone into the past.
+    seed_demo_data: Literal["false", "true", "refresh"] = "false"
+
+    @field_validator("database_url", mode="after")
+    @classmethod
+    def _normalize_database_url(cls, value: str) -> str:
+        return normalize_database_url(value)
+
+    @field_validator("seed_demo_data", mode="before")
+    @classmethod
+    def _lowercase(cls, value: object) -> object:
+        return value.strip().lower() if isinstance(value, str) else value
 
     @field_validator("cookie_domain", "redis_url", mode="before")
     @classmethod

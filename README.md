@@ -20,6 +20,7 @@ Built with FastAPI, SQLAlchemy, PostgreSQL, Redis, and Next.js 16, for the Fourt
 - [Testing](#testing)
 - [Screenshots](#screenshots)
 - [Project structure](#project-structure)
+- [Deployment](#deployment)
 - [Scaling and known limitations](#scaling-and-known-limitations)
 
 ## Quick start
@@ -357,7 +358,7 @@ I added the per-day lock after the concurrency tests found that simultaneous ins
 
 ```bash
 cd backend
-uv run pytest            # 217 tests, about 25 seconds
+uv run pytest            # 230 tests, about 25 seconds
 uv run pytest --cov      # 97% line coverage
 ```
 
@@ -414,7 +415,27 @@ frontend/
   proxy.ts           route guard
 docs/screenshots/
 docker-compose.yml
+render.yaml        Render blueprint for the API
 ```
+
+## Deployment
+
+| Part | Host | Why |
+|---|---|---|
+| Web app | Vercel | Built for Next.js; forwards `/api/*` to the API so auth cookies stay first-party |
+| API | Render (Docker, free plan) | Runs the same image as Docker Compose, with WebSockets and a long-running process |
+| PostgreSQL | Neon (free) | Managed Postgres with the `btree_gist` and `pg_trgm` extensions the schema uses |
+| Redis | Upstash (free) | Managed Redis over TLS, with the pub/sub that live updates need |
+
+The steps, in order (each step needs a value from the one before):
+
+1. **Neon:** create a project and copy its connection string with pooling switched off (the host must not contain `-pooler`). The API converts Neon's `postgresql://…?sslmode=require` form itself.
+2. **Upstash:** create a Redis database and copy its `rediss://…` URL.
+3. **Render:** choose **New → Blueprint** and pick this repository. [`render.yaml`](render.yaml) defines the service. Paste the two URLs when asked, and leave `CORS_ORIGINS` as a placeholder for now. On first start the container runs the migrations and seeds the demo data. Note the service URL, for example `https://kaam-api.onrender.com`.
+4. **Vercel:** import the repository and set **Root Directory** to `frontend`. Add `API_URL` set to the Render URL, and `NEXT_PUBLIC_WS_URL` set to the same URL with `wss://` in place of `https://` (Vercel can't forward WebSockets, so live updates connect to Render directly). Deploy.
+5. **Render again:** set `CORS_ORIGINS` to the Vercel URL.
+
+Both `API_URL` and `NEXT_PUBLIC_WS_URL` are read at build time, so redeploy the frontend after changing either. With `SEED_DEMO_DATA=refresh`, the API reseeds whenever it starts and finds no booking scheduled past tomorrow, so the demo stays current between visits. A free uptime monitor pinging `/api/v1/health` every 10 minutes keeps the free instance from sleeping.
 
 ## Scaling and known limitations
 
@@ -428,4 +449,4 @@ docker-compose.yml
 - Notifications are a logging stub, and background tasks run in the API process, so a crash right after a response could drop one. A queue worker would make them durable.
 - A client can make up the forwarded IP address to get around the per-IP sign-in limit. The per-email limit isn't affected.
 - There's no reopen flow for completed or cancelled bookings; the brief allows that only through an explicit administrative process, which this doesn't add.
-- Not deployed yet. The project runs locally with the steps above.
+- The free Render plan sleeps after 15 minutes without traffic, so the first request after a pause can take about a minute.

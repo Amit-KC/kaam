@@ -5,6 +5,8 @@ const API_URL = process.env.API_URL ?? "http://localhost:8000";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // Keep screenshots and demo recordings clean; compile and runtime errors still show.
+  devIndicators: false,
   turbopack: {
     rules: {
       "*.css": {

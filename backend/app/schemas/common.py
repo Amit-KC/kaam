@@ -60,5 +60,6 @@ def error_responses(*codes: int) -> dict[int | str, dict[str, Any]]:
         404: "Not found",
         409: "Conflict with current state",
         422: "Validation error or business rule violation",
+        429: "Too many attempts; retry after the Retry-After seconds",
     }
     return {c: {"model": ErrorResponse, "description": descriptions.get(c, "Error")} for c in codes}

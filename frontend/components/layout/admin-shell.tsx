@@ -7,6 +7,7 @@ import { Suspense, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { LiveBookingUpdates } from "@/lib/live-updates";
 import { cn } from "@/lib/utils";
 
 import { Wordmark } from "./customer-shell";
@@ -87,6 +88,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       <Suspense>
         <NoticeToast />
       </Suspense>
+      <LiveBookingUpdates role="ADMIN" />
     </div>
   );
 }

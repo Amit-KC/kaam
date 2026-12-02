@@ -21,6 +21,11 @@ def get_auth_service(session: SessionDep) -> AuthService:
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
 
 
+def client_ip(request: Request) -> str | None:
+    # Uvicorn runs with --proxy-headers, so this is the X-Forwarded-For address from the proxy.
+    return request.client.host if request.client else None
+
+
 def _auth_response(response: Response, user: User, tokens: TokenPair) -> AuthResponse:
     set_auth_cookies(
         response,
@@ -54,10 +59,10 @@ async def register(data: RegisterRequest, response: Response, auth: AuthServiceD
     response_model=AuthResponse,
     summary="Sign in with email and password",
     description="Sets httpOnly auth cookies and also returns the access token for API clients.",
-    responses=error_responses(401, 403, 422),
+    responses=error_responses(401, 403, 422, 429),
 )
-async def login(data: LoginRequest, response: Response, auth: AuthServiceDep):
-    user, tokens = await auth.login(data.email, data.password)
+async def login(data: LoginRequest, request: Request, response: Response, auth: AuthServiceDep):
+    user, tokens = await auth.login(data.email, data.password, client_ip(request))
     return _auth_response(response, user, tokens)
 
 
@@ -66,14 +71,17 @@ async def login(data: LoginRequest, response: Response, auth: AuthServiceDep):
     response_model=TokenResponse,
     summary="OAuth2 password flow (used by the Swagger Authorize button)",
     description="`username` is the account email.",
-    responses=error_responses(401, 403),
+    responses=error_responses(401, 403, 429),
 )
 async def token(
     form: Annotated[OAuth2PasswordRequestForm, Depends()],
+    request: Request,
     response: Response,
     auth: AuthServiceDep,
 ):
-    user, tokens = await auth.login(normalize_email(form.username), form.password)
+    user, tokens = await auth.login(
+        normalize_email(form.username), form.password, client_ip(request)
+    )
     _auth_response(response, user, tokens)
     return TokenResponse(access_token=tokens.access_token, expires_in=tokens.expires_in)
 

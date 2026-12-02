@@ -64,3 +64,16 @@ class PermissionDeniedError(AppError):
     status_code = 403
     code = "forbidden"
     message = "You don't have permission to do this."
+
+
+class TooManyRequestsError(AppError):
+    status_code = 429
+    code = "too_many_requests"
+    message = "Too many requests. Try again later."
+
+    def __init__(self, message: str | None = None, *, retry_after: int) -> None:
+        super().__init__(
+            message,
+            details={"retry_after": retry_after},
+            headers={"Retry-After": str(retry_after)},
+        )

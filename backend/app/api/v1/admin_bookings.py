@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, BackgroundTasks, Depends, Query
 
 from app.api.deps import AdminUser, PaginationDep, SessionDep, require_admin
-from app.api.v1.bookings import queue_notification
+from app.api.v1.bookings import queue_live_update, queue_notification
 from app.core.exceptions import InvalidInputError
 from app.models import BookingStatus
 from app.repositories.booking_repository import BookingFilters
@@ -109,8 +109,8 @@ async def get_booking(booking_id: int, admin: AdminUser, session: SessionDep):
     response_model=BookingDetail,
     summary="Move a booking to its next status",
     description=(
-        "Allowed: PENDING → CONFIRMED | CANCELLED, CONFIRMED → IN_PROGRESS | CANCELLED, "
-        "IN_PROGRESS → COMPLETED. COMPLETED and CANCELLED are final. Invalid transitions return "
+        "Allowed: PENDING â†’ CONFIRMED | CANCELLED, CONFIRMED â†’ IN_PROGRESS | CANCELLED, "
+        "IN_PROGRESS â†’ COMPLETED. COMPLETED and CANCELLED are final. Invalid transitions return "
         "422 `invalid_transition`; a stale `expected_status` returns 409 `booking_modified`."
     ),
     responses=error_responses(404, 409, 422),
@@ -124,4 +124,7 @@ async def update_booking_status(
 ):
     detail, event = await BookingService(session).update_status(booking_id, admin, data)
     queue_notification(tasks, event)
+    queue_live_update(
+        tasks, detail, "cancelled" if detail.status == BookingStatus.CANCELLED else "status_changed"
+    )
     return detail

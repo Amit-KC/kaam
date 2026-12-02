@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.exceptions import AuthenticationError, ConflictError, PermissionDeniedError
+from app.core.rate_limit import login_throttle
 from app.core.security import (
     create_access_token,
     generate_refresh_token,
@@ -66,8 +67,16 @@ class AuthService:
         logger.info("User registered id=%s", user.id)
         return user, tokens
 
-    async def login(self, email: str, password: str) -> tuple[User, TokenPair]:
-        user = await self.authenticate(email, password)
+    async def login(
+        self, email: str, password: str, client_ip: str | None = None
+    ) -> tuple[User, TokenPair]:
+        await login_throttle.check(email, client_ip)
+        try:
+            user = await self.authenticate(email, password)
+        except AuthenticationError:
+            await login_throttle.record_failure(email, client_ip)
+            raise
+        await login_throttle.reset(email)
         tokens = await self._issue_tokens(user)
         await self.session.commit()
         logger.info("User logged in id=%s", user.id)

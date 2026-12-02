@@ -78,6 +78,8 @@ export function LoginForm({ next }: { next: string | null }) {
     } catch (error) {
       if (error instanceof ApiError && error.code === "invalid_credentials") {
         setBanner("That email and password don't match. Try again or create an account.");
+      } else if (error instanceof ApiError && error.code === "too_many_requests") {
+        setBanner(error.message);
       } else if (error instanceof ApiError && error.code === "account_disabled") {
         setBanner("This account is disabled. Contact us on 01-5550142.");
       } else {
@@ -111,7 +113,7 @@ export function LoginForm({ next }: { next: string | null }) {
           )}
         </Field>
         <Button type="submit" className="w-full" loading={isSubmitting}>
-          {isSubmitting ? "Signing in…" : "Sign in"}
+          {isSubmitting ? "Signing inâ€¦" : "Sign in"}
         </Button>
         <p className="text-sm text-muted-foreground">
           New here?{" "}
@@ -297,7 +299,7 @@ export function RegisterForm({ next }: { next: string | null }) {
           )}
         </Field>
         <Button type="submit" className="w-full" loading={isSubmitting}>
-          {isSubmitting ? "Creating account…" : "Create account"}
+          {isSubmitting ? "Creating accountâ€¦" : "Create account"}
         </Button>
         <p className="text-sm text-muted-foreground">
           Already have an account?{" "}

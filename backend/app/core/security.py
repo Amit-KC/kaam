@@ -15,6 +15,7 @@ _password_hash = PasswordHash.recommended()
 _DUMMY_HASH = _password_hash.hash("timing-equaliser-password")
 
 ACCESS_TOKEN_TYPE = "access"
+WS_TICKET_TYPE = "ws"
 
 
 def hash_password(password: str) -> str:
@@ -59,6 +60,41 @@ def decode_access_token(token: str) -> dict[str, Any]:
     if payload.get("type") != ACCESS_TOKEN_TYPE:
         raise AuthenticationError("Invalid authentication token.", code="invalid_token")
     return payload
+
+
+def create_ws_ticket(user_id: int) -> tuple[str, int]:
+    """Short-lived token for opening the live-updates WebSocket.
+
+    Browsers can't set headers on a WebSocket handshake and the access cookie is httpOnly (and may
+    not reach a separately hosted API), so the client exchanges its session for a ticket over a
+    normal authenticated request and passes the ticket in the WebSocket URL.
+    """
+    now = datetime.now(UTC)
+    expires_in = settings.ws_ticket_expire_seconds
+    payload = {
+        "sub": str(user_id),
+        "type": WS_TICKET_TYPE,
+        "iat": now,
+        "exp": now + timedelta(seconds=expires_in),
+    }
+    token = jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+    return token, expires_in
+
+
+def decode_ws_ticket(token: str) -> int | None:
+    """User id from a valid ticket, or None."""
+    try:
+        payload = jwt.decode(
+            token,
+            settings.jwt_secret_key,
+            algorithms=[settings.jwt_algorithm],
+            options={"require": ["exp", "iat", "sub", "type"]},
+        )
+        if payload.get("type") != WS_TICKET_TYPE:
+            return None
+        return int(payload["sub"])
+    except (jwt.InvalidTokenError, TypeError, ValueError):
+        return None
 
 
 def generate_refresh_token() -> str:

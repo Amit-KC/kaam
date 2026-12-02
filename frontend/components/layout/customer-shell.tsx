@@ -7,6 +7,7 @@ import { Suspense, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { LiveBookingUpdates } from "@/lib/live-updates";
 import type { Role } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -148,6 +149,7 @@ export function CustomerShell({
       <Suspense>
         <NoticeToast />
       </Suspense>
+      <LiveBookingUpdates role={role === "CUSTOMER" ? "CUSTOMER" : null} />
     </div>
   );
 }

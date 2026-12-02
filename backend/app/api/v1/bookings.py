@@ -1,6 +1,7 @@
 from fastapi import APIRouter, BackgroundTasks, status
 
 from app.api.deps import CurrentUser, PaginationDep, SessionDep
+from app.core.events import booking_event, event_hub
 from app.schemas.booking import (
     BookingCancel,
     BookingCreate,
@@ -14,6 +15,21 @@ from app.services.booking_service import BookingService, NotificationEvent
 from app.services.notifications import notify_customer
 
 router = APIRouter(prefix="/bookings", tags=["bookings"], responses=error_responses(401))
+
+
+def queue_live_update(tasks: BackgroundTasks, detail: BookingDetail, kind: str) -> None:
+    """Push the change to connected WebSocket clients once the response has been sent."""
+    tasks.add_task(
+        event_hub.publish,
+        booking_event(
+            kind,
+            booking_id=detail.id,
+            reference=detail.reference,
+            status=detail.status.value,
+            customer_id=detail.customer.id,
+            service=detail.service.name,
+        ),
+    )
 
 
 def queue_notification(tasks: BackgroundTasks, event: NotificationEvent) -> None:
@@ -40,6 +56,7 @@ async def create_booking(
 ):
     detail, event = await BookingService(session).create(user, data)
     queue_notification(tasks, event)
+    queue_live_update(tasks, detail, "created")
     return detail
 
 
@@ -99,4 +116,5 @@ async def cancel_my_booking(
         booking_id, user, data.reason if data else None
     )
     queue_notification(tasks, event)
+    queue_live_update(tasks, detail, "cancelled")
     return detail

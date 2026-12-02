@@ -39,6 +39,15 @@ class Settings(BaseSettings):
     # Earliest a slot can start, measured from now.
     booking_min_notice_minutes: int = 60
 
+    # Failed sign-ins allowed per window before further attempts get 429. Counted per email (the
+    # main guard against password guessing) and, more generously, per client IP.
+    login_max_failures: int = Field(default=5, ge=1)
+    login_max_failures_per_ip: int = Field(default=30, ge=1)
+    login_failure_window_seconds: int = Field(default=900, ge=1)
+
+    # Single-use-style ticket that authorises opening the live-updates WebSocket.
+    ws_ticket_expire_seconds: int = Field(default=60, ge=5)
+
     seed_demo_data: bool = False
 
     @field_validator("cookie_domain", "redis_url", mode="before")

@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-query";
 
 import { api } from "./api";
+import { markLocalChange } from "./live-updates";
 import type {
   AdminBooking,
   AdminUser,
@@ -145,6 +146,7 @@ export function useCreateBooking() {
     mutationFn: (input: BookingCreateInput) =>
       api<BookingDetail>("/bookings", { method: "POST", body: input }),
     onSuccess: (booking) => {
+      markLocalChange(booking.id);
       qc.setQueryData(["booking", booking.id], booking);
       void invalidateBookings(qc);
     },
@@ -160,6 +162,7 @@ export function useCancelBooking() {
         body: reason ? { reason } : {},
       }),
     onSuccess: (booking) => {
+      markLocalChange(booking.id);
       qc.setQueryData(["booking", booking.id], booking);
       // Update the ticket in place so its stamp lands where the customer is looking; the lists
       // are marked stale and refetch on the next visit instead of yanking the ticket away now.
@@ -218,6 +221,7 @@ export function useUpdateBookingStatus() {
         body: { status: vars.status, expected_status: vars.expected_status, note: vars.note },
       }),
     onSuccess: (booking) => {
+      markLocalChange(booking.id);
       qc.setQueryData(["booking", booking.id], booking);
       // Update the row in any cached admin list in place, then refetch in the background.
       qc.setQueriesData<Page<AdminBooking>>({ queryKey: ["admin-bookings"] }, (page) =>

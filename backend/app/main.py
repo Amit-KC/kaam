@@ -9,8 +9,10 @@ from app.api.v1.router import api_router
 from app.core.cache import cache
 from app.core.config import settings
 from app.core.error_handlers import register_exception_handlers
+from app.core.events import event_hub
 from app.core.logging import configure_logging
 from app.core.middleware import RequestLoggingMiddleware
+from app.core.rate_limit import login_throttle
 from app.db.session import engine
 
 configure_logging()
@@ -21,6 +23,8 @@ logger = logging.getLogger(__name__)
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     logger.info("Starting %s (%s)", settings.app_name, settings.environment)
     yield
+    await event_hub.close()
+    await login_throttle.close()
     await cache.close()
     await engine.dispose()
 

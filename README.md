@@ -4,6 +4,8 @@ A service booking and order management system for home repairs in the Kathmandu 
 
 Built with FastAPI, SQLAlchemy, PostgreSQL, Redis, and Next.js 16, for the Fourteen Zones full-stack assessment.
 
+**Live demo:** https://kaam-beige.vercel.app, with the API and Swagger docs at https://kaam-api-e6ql.onrender.com/docs. The [demo accounts](#demo-accounts) work there too. The API runs on Render's free plan, which sleeps when idle, so the first request after a quiet spell can take about a minute.
+
 ![Customer dashboard with the next visit shown as a job ticket](docs/screenshots/dashboard-light.png)
 
 ## Contents
@@ -422,8 +424,8 @@ render.yaml        Render blueprint for the API
 
 | Part | Host | Why |
 |---|---|---|
-| Web app | Vercel | Built for Next.js; forwards `/api/*` to the API so auth cookies stay first-party |
-| API | Render (Docker, free plan) | Runs the same image as Docker Compose, with WebSockets and a long-running process |
+| Web app | Vercel, Singapore region | Built for Next.js; forwards `/api/*` to the API so auth cookies stay first-party |
+| API | Render, Singapore (Docker, free plan) | Runs the same image as Docker Compose, with WebSockets and a long-running process |
 | PostgreSQL | Neon (free) | Managed Postgres with the `btree_gist` and `pg_trgm` extensions the schema uses |
 | Redis | Upstash (free) | Managed Redis over TLS, with the pub/sub that live updates need |
 

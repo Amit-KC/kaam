@@ -68,6 +68,36 @@ async def test_role_comes_from_database_not_token(client: AsyncClient, data: Bas
 async def test_health(client: AsyncClient, data: Baseline) -> None:
     r = await client.get(f"{API}/health")
     assert r.status_code == 200
+    assert r.json() == {"status": "ok", "database": "ok"}
+
+
+async def test_liveness_does_not_touch_the_database(
+    client: AsyncClient, data: Baseline, monkeypatch
+) -> None:
+    from app.db import session as db_session
+
+    def no_database():
+        raise AssertionError("liveness must not open a database session")
+
+    monkeypatch.setattr(db_session, "SessionLocal", no_database)
+    r = await client.get(f"{API}/health/live")
+    assert r.status_code == 200
+    assert r.json() == {"status": "ok"}
+
+
+async def test_health_endpoints_skip_request_logging(
+    client: AsyncClient, data: Baseline, caplog
+) -> None:
+    import logging
+
+    with caplog.at_level(logging.INFO, logger="app.request"):
+        assert (await client.get(f"{API}/health")).status_code == 200
+        assert (await client.get(f"{API}/health/live")).status_code == 200
+        assert (await client.get(f"{API}/categories")).status_code == 200
+
+    logged = [r.getMessage() for r in caplog.records if r.name == "app.request"]
+    assert len(logged) == 1
+    assert f"GET {API}/categories 200" in logged[0]
 
 
 async def test_unknown_route_uses_error_envelope(client: AsyncClient, data: Baseline) -> None:

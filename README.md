@@ -437,7 +437,7 @@ The steps, in order (each step needs a value from the one before):
 4. **Vercel:** import the repository and set **Root Directory** to `frontend`. Add `API_URL` set to the Render URL, and `NEXT_PUBLIC_WS_URL` set to the same URL with `wss://` in place of `https://` (Vercel can't forward WebSockets, so live updates connect to Render directly). Deploy.
 5. **Render again:** set `CORS_ORIGINS` to the Vercel URL.
 
-Both `API_URL` and `NEXT_PUBLIC_WS_URL` are read at build time, so redeploy the frontend after changing either. With `SEED_DEMO_DATA=refresh`, the API reseeds whenever it starts and finds no booking scheduled past tomorrow, so the demo stays current between visits. A free uptime monitor pinging `/api/v1/health` every 10 minutes keeps the free instance from sleeping.
+Both `API_URL` and `NEXT_PUBLIC_WS_URL` are read at build time, so redeploy the frontend after changing either. With `SEED_DEMO_DATA=refresh`, the API reseeds whenever it starts and finds no booking scheduled past tomorrow, so the demo stays current between visits. A free uptime monitor pinging `/api/v1/health/live` every 10 minutes keeps the free instance from sleeping without waking the database.
 
 ## Scaling and known limitations
 

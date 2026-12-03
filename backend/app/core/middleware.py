@@ -6,6 +6,9 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 logger = logging.getLogger("app.request")
 
+# Health checks and uptime pings would drown out real traffic in the request log.
+QUIET_PATHS = frozenset({"/api/v1/health", "/api/v1/health/live"})
+
 REQUEST_ID_HEADER = "x-request-id"
 
 
@@ -42,7 +45,7 @@ class RequestLoggingMiddleware:
         finally:
             duration_ms = (time.perf_counter() - start) * 1000
             path = scope.get("path", "")
-            if path != "/api/v1/health":
+            if path not in QUIET_PATHS:
                 level = logging.WARNING if status_code >= 500 else logging.INFO
                 logger.log(
                     level,

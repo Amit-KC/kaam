@@ -9,7 +9,8 @@ services:
     dockerContext: .
     plan: free
     region: singapore
-    healthCheckPath: /api/v1/health
+    # Liveness only, so platform checks don't keep the scale-to-zero database awake.
+    healthCheckPath: /api/v1/health/live
     autoDeploy: true
     envVars:
       - key: ENVIRONMENT
